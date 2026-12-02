@@ -1,6 +1,6 @@
 // GET /api/stats?day=YYYY-MM-DD&player=<id> — today's comparison for a player who already finished
 // (used when they come back to the page later in the day).
-import { json, isPlayerId, isDay, compare } from "../../lib/api.js";
+import { json, isPlayerId, isDay, compare } from "../lib.js";
 
 export async function onRequestGet({ request, env }) {
   const url = new URL(request.url), day = url.searchParams.get("day"), player = url.searchParams.get("player");

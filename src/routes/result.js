@@ -1,7 +1,7 @@
 // POST /api/result — record a finished daily kolam and return how it compares with today's other players.
 // The submitted tile turns are checked against the real puzzle, so made-up scores are refused.
 import { isSolved } from "../../public/kolam.js";
-import { json, isPlayerId, isDay, isInt, dayIsCurrent, compare } from "../../lib/api.js";
+import { json, isPlayerId, isDay, isInt, dayIsCurrent, compare } from "../lib.js";
 
 export async function onRequestPost({ request, env }) {
   let body;

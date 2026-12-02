@@ -12,8 +12,10 @@ A daily puzzle from South India's kolam tradition: turn the tiles until every pi
 | `public/sw.js`, `manifest.webmanifest`, `icons/` | Add-to-home-screen and offline play |
 | `public/og.png` | The picture shown when the link is shared |
 | `public/privacy.html` | Privacy page |
-| `functions/api/` | Server routes: `result` (save a finish and compare), `stats` (compare again later), `subscribe` (email list) |
-| `lib/api.js` | Helpers for those routes |
+| `src/worker.js` | The server: sends `/api/` requests to the routes, everything else to `public/` |
+| `src/routes/` | `result` (save a finish and compare), `stats` (compare again later), `subscribe` (email list) |
+| `src/lib.js` | Helpers for those routes |
+| `wrangler.jsonc` | Cloudflare settings, including the database connection |
 | `schema.sql` | Database tables |
 | `scripts/` | Rebuild puzzles and images |
 
@@ -21,23 +23,17 @@ Puzzles are pre-built because Cloudflare's free plan allows about 10 ms of CPU p
 
 ## Deploy on Cloudflare (one time)
 
-1. **Create the site.** In the Cloudflare dashboard go to **Workers & Pages → Create → Pages → Connect to Git**, pick this repository and use:
-   - Production branch: `main`
-   - Framework preset: None
-   - Build command: *(leave empty)*
-   - Build output directory: `public`
+The site runs as a Cloudflare **Worker** with static assets, connected to this repository, so every push to `main` deploys automatically.
 
-   Deploy. The game is now live at `https://<project-name>.pages.dev`, but results and sign-ups won't save until steps 2 and 3.
-2. **Create the database.** Go to **Storage & Databases → D1 → Create database**, name it `daily-kolam`, open its **Console** tab, paste the contents of `schema.sql` and run it.
-3. **Connect the database to the site.** Open the Pages project → **Settings → Bindings → Add → D1 database**. Variable name `DB`, database `daily-kolam`. Save, then **Deployments → Retry deployment** on the latest one.
-4. **Turn on analytics.** In the Pages project open **Metrics** and enable **Web Analytics**. No code needed.
-
-After that, every push to `main` goes live automatically.
+1. **Create the database.** Storage & Databases → D1 → **Create**, name it `daily-kolam`. In its **Console** tab, run the contents of `schema.sql`.
+2. **Connect it.** Copy the database's **Database ID** into `wrangler.jsonc` (`database_id`) and push. Cloudflare reads the connection from that file, so no dashboard form is needed.
+3. **Create the Worker** (already done for this project): Workers & Pages → Create → **Import a repository**, pick this repository. Cloudflare runs `npx wrangler deploy`, which reads `wrangler.jsonc`.
+4. **Turn on analytics:** in the Worker's **Metrics** or **Settings**, enable Web Analytics.
 
 ## Before a public launch
 
 - Add a contact email to `public/privacy.html` (the `Contact` section).
-- If the site isn't at `daily-kolam.pages.dev`, or once you add your own domain, update the `og:image` address in `public/index.html`.
+- Once the site's address is final (its `workers.dev` address or your own domain), update the `og:image` address in `public/index.html`.
 - To send emails to the list, export the `subscribers` table from D1 into an email tool (Buttondown, Beehiiv or Kit), which handles unsubscribe links.
 
 ## Working on it locally
@@ -48,4 +44,4 @@ npm run puzzles -- 2028-01-01 2028-12-31   # add another year of puzzles (takes 
 npm run icons                               # redraw icons and the preview picture (needs Playwright)
 ```
 
-To run the site with its server routes locally, add a `wrangler.toml` with a D1 binding named `DB` (don't commit it: Cloudflare would then ignore the dashboard bindings), run `npx wrangler d1 execute daily-kolam --local --file=schema.sql`, then `npx wrangler pages dev`.
+To run the site with its server routes locally: `npx wrangler d1 execute daily-kolam --local --file=schema.sql`, then `npx wrangler dev`.
