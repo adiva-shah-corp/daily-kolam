@@ -1,0 +1,754 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Daily Kolam</title>
+<meta name="description" content="A daily puzzle from South India's kolam tradition. Turn the tiles until every piece joins into one unbroken, symmetric line.">
+<meta name="theme-color" content="#141a33">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/icons/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Daily Kolam">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Daily Kolam">
+<meta property="og:description" content="Turn the tiles. Join every piece into one unbroken line. A new kolam every day.">
+<meta property="og:image" content="https://daily-kolam.pages.dev/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;700;800&family=Mukta:wght@400;600;700&display=swap">
+<style>
+/* Layout: one column. Header with streak lamps, the aim and a colour-progress bar, the board with faint tile outlines,
+   then stats and actions; the result card holds the picture to share and today's comparison with other players.
+   Deliberately a single festive dark look (indigo night, marigold frame), so no light theme. */
+:root {
+  --bg: #141a33;         /* indigo night */
+  --surface: #1e2747;
+  --surface-2: #2b3560;
+  --cream: #fff3e2;
+  --muted: #b9c0dc;
+  --marigold: #ffb12b;
+  --dim: #4f5a85;        /* a piece that still has a loose end */
+  --rule: rgba(255, 243, 226, 0.14);
+  --scrim: rgba(8, 11, 26, 0.86);
+  --display: "Baloo 2", "Trebuchet MS", system-ui, sans-serif;
+  --body: "Mukta", system-ui, -apple-system, "Segoe UI", sans-serif;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { background: var(--bg); color: var(--cream); }
+body {
+  font-family: var(--body); font-size: 16px; line-height: 1.5;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 18px 40px;
+}
+.wrap { max-width: 520px; margin: 0 auto; display: flex; flex-direction: column; gap: 14px; }
+.top { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+h1 { font-family: var(--display); font-weight: 800; font-size: 2.1rem; line-height: 1; margin: 0; }
+h1 span { color: var(--marigold); }
+.lamps { display: flex; align-items: center; gap: 4px; color: var(--muted); font-size: 0.85rem; font-variant-numeric: tabular-nums; }
+.lamp { width: 9px; height: 13px; border-radius: 50% 50% 45% 45%; background: var(--surface-2); }
+.lamp.lit { background: var(--marigold); box-shadow: 0 0 8px rgba(255, 177, 43, 0.6); }
+.tabs { display: flex; gap: 6px; flex-wrap: wrap; }
+.tab {
+  font: inherit; font-size: 0.85rem; font-weight: 600; background: none; color: var(--muted);
+  border: 1px solid var(--rule); border-radius: 999px; padding: 3px 14px; cursor: pointer;
+}
+.tab[aria-pressed="true"] { color: var(--bg); background: var(--marigold); border-color: var(--marigold); }
+.meta { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; color: var(--muted); font-size: 0.88rem; }
+.meta b { color: var(--cream); font-weight: 600; }
+.swatches { display: inline-flex; gap: 3px; vertical-align: -2px; margin-left: 4px; }
+.swatches i { width: 13px; height: 13px; border-radius: 50%; display: inline-block; }
+.aim { margin: 0; font-family: var(--display); font-weight: 700; font-size: 1.3rem; line-height: 1.2; text-wrap: balance; }
+.status { margin: -6px 0 0; color: var(--muted); min-height: 1.5em; }
+.status strong { color: var(--marigold); font-weight: 600; }
+.progress { display: flex; align-items: center; gap: 10px; }
+.track { flex: 1; height: 8px; border-radius: 4px; background: var(--surface); overflow: hidden; }
+.track i { display: block; height: 100%; width: 0; border-radius: 4px; transition: width 0.3s ease; }
+.pct { font-family: var(--display); font-weight: 800; font-size: 1.05rem; font-variant-numeric: tabular-nums; min-width: 4.5ch; text-align: right; }
+
+.board { position: relative; width: 100%; max-width: 100%; aspect-ratio: 1 / 1; }
+.board svg { width: 100%; height: 100%; display: block; touch-action: manipulation; user-select: none; -webkit-user-select: none; }
+.frame { fill: var(--surface); stroke: var(--marigold); stroke-width: 5; }
+.gridline { stroke: var(--rule); stroke-width: 1.5; fill: none; }
+.dot { fill: var(--cream); opacity: 0.9; }
+.tile { transform-box: view-box; transition: transform 0.18s ease-out; }
+.tile path { fill: none; stroke-width: 8; stroke-linecap: round; transition: stroke 0.3s; }
+.cell { fill: transparent; cursor: pointer; }
+.cell:hover, .cell:focus-visible { fill: var(--cream); fill-opacity: 0.07; }
+.cell:focus { outline: none; }
+.cell.locked { pointer-events: none; cursor: default; }
+.loose { fill: var(--cream); stroke: var(--surface); stroke-width: 2.5; pointer-events: none; }
+.glow { fill: var(--marigold); fill-opacity: 0.16; stroke: var(--marigold); stroke-width: 3; pointer-events: none; animation: glow 1.1s ease-in-out infinite; }
+@keyframes glow { 0%, 100% { opacity: 0.45; } 50% { opacity: 1; } }
+.board.solved svg { animation: bloom 0.9s ease-out; }
+@keyframes bloom { 40% { transform: scale(1.03); } }
+
+.stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.stat { border-top: 1px solid var(--rule); padding-top: 5px; min-width: 0; }
+.stat .label { font-size: 0.72rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+.stat .value { font-family: var(--display); font-size: 1.45rem; font-weight: 800; font-variant-numeric: tabular-nums; line-height: 1.15; }
+
+.actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.btn {
+  font: inherit; font-weight: 600; font-size: 0.95rem; cursor: pointer;
+  background: var(--surface); color: var(--cream); border: 1px solid var(--rule);
+  border-radius: 999px; padding: 7px 16px;
+}
+.btn:hover { border-color: var(--muted); }
+.btn:focus-visible, .tab:focus-visible, .linkbtn:focus-visible { outline: 2px solid var(--marigold); outline-offset: 2px; }
+.btn.primary { background: var(--marigold); color: var(--bg); border-color: var(--marigold); }
+.btn:disabled { opacity: 0.4; cursor: default; }
+select.btn { padding-right: 10px; }
+
+.result { background: var(--surface); border-radius: 18px; padding: 16px; display: flex; flex-direction: column; gap: 12px; }
+.result h2 { font-family: var(--display); font-weight: 800; font-size: 1.6rem; margin: 0; line-height: 1.1; }
+.stars { color: var(--marigold); letter-spacing: 0.15em; font-size: 1.1rem; }
+.result p { margin: 0; color: var(--muted); }
+.picture { width: 100%; max-width: 280px; aspect-ratio: 4 / 5; border-radius: 12px; display: block; margin: 0 auto; background: var(--bg); }
+.toast { color: var(--marigold); font-size: 0.9rem; min-height: 1.3em; }
+.compare { border-top: 1px solid var(--rule); padding-top: 12px; display: flex; flex-direction: column; gap: 8px; }
+.compare h3 { margin: 0; font-family: var(--display); font-size: 1.1rem; }
+.hist { display: grid; grid-template-columns: auto 1fr auto; gap: 5px 10px; align-items: center; font-size: 0.85rem; font-variant-numeric: tabular-nums; }
+.hist .bar { height: 12px; border-radius: 6px; background: var(--surface-2); min-width: 4px; }
+.hist .bar.me { background: var(--marigold); }
+.hist .lab.me { color: var(--marigold); font-weight: 600; }
+.next { font-variant-numeric: tabular-nums; color: var(--muted); }
+
+details { border-top: 1px solid var(--rule); padding-top: 10px; }
+summary { cursor: pointer; font-weight: 600; }
+details li { color: var(--muted); max-width: 65ch; }
+details ul { padding-left: 1.2em; margin: 8px 0; }
+.about { color: var(--muted); font-size: 0.9rem; max-width: 65ch; margin: 0; }
+
+.tut {
+  position: fixed; inset: 0; z-index: 50; background: var(--scrim); overflow-y: auto; display: flex;
+  padding: max(16px, env(safe-area-inset-top, 0px)) max(16px, env(safe-area-inset-right, 0px))
+           max(16px, env(safe-area-inset-bottom, 0px)) max(16px, env(safe-area-inset-left, 0px));
+}
+.tut-card { margin: auto; width: 100%; max-width: 420px; background: var(--bg); border: 2px solid var(--marigold); border-radius: 20px; padding: 18px 20px; display: flex; flex-direction: column; gap: 12px; }
+.tut-top { display: flex; justify-content: space-between; align-items: center; }
+.tut-steps { display: flex; gap: 6px; }
+.pip { width: 26px; height: 5px; border-radius: 3px; background: var(--surface-2); }
+.pip.past { background: var(--muted); }
+.pip.on { background: var(--marigold); }
+.linkbtn { font: inherit; background: none; border: 0; color: var(--muted); cursor: pointer; padding: 4px; text-decoration: underline; text-underline-offset: 3px; }
+.tut h2 { font-family: var(--display); font-weight: 800; font-size: 1.55rem; line-height: 1.15; margin: 0; text-wrap: balance; }
+.tut p { margin: 0; }
+#tut-text { color: var(--muted); }
+#tut-text strong { color: var(--cream); font-weight: 600; }
+.tut-board { max-width: 240px; margin: 0 auto; }
+.tut-msg { min-height: 1.5em; color: var(--marigold); font-weight: 600; }
+.tut-tools { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
+.tut-nav { display: flex; gap: 8px; justify-content: space-between; border-top: 1px solid var(--rule); padding-top: 12px; }
+
+@media (max-width: 420px) {
+  h1 { font-size: 1.8rem; }
+  .aim { font-size: 1.15rem; }
+  .stat .value { font-size: 1.25rem; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tile, .track i { transition: none; }
+  .glow { animation: none; opacity: 0.8; }
+  .board.solved svg { animation: none; }
+}
+</style>
+<style>
+html, body { margin: 0; }
+img { max-width: 100%; }
+:root { padding-top: env(safe-area-inset-top, 0px); padding-bottom: env(safe-area-inset-bottom, 0px); }
+.signup { border-top: 1px solid var(--rule); padding-top: 12px; display: flex; flex-direction: column; gap: 8px; }
+.signup label[for="email"] { font-family: var(--display); font-weight: 700; font-size: 1.05rem; }
+.signup .row { display: flex; gap: 8px; }
+.signup input[type="email"] {
+  flex: 1; min-width: 0; font: inherit; color: var(--cream); background: var(--bg);
+  border: 1px solid var(--rule); border-radius: 999px; padding: 7px 14px;
+}
+.signup input[type="email"]:focus-visible { outline: 2px solid var(--marigold); outline-offset: 1px; }
+.consent { display: flex; gap: 8px; align-items: flex-start; font-size: 0.85rem; color: var(--muted); }
+.consent input { margin-top: 4px; accent-color: var(--marigold); }
+.signup-msg { font-size: 0.9rem; color: var(--marigold); min-height: 1.2em; }
+footer { color: var(--muted); font-size: 0.85rem; display: flex; gap: 14px; flex-wrap: wrap; }
+footer a { color: var(--muted); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="top">
+    <h1>Daily <span>Kolam</span></h1>
+    <div class="lamps" id="lamps" aria-label="Streak"></div>
+  </div>
+  <div class="tabs">
+    <div class="tabs" role="group" aria-label="Mode">
+      <button class="tab" id="tab-daily" aria-pressed="true">Today</button>
+      <button class="tab" id="tab-practice" aria-pressed="false">Practice</button>
+    </div>
+    <button class="tab" id="howto">How to play</button>
+  </div>
+  <div class="meta"><span id="meta">Loading today's kolam…</span><span id="palette"></span></div>
+
+  <p class="aim">Tap tiles to turn them. Join every piece into one unbroken line.</p>
+  <p class="status" id="status" aria-live="polite"></p>
+  <div class="progress" aria-label="How much of the kolam is joined">
+    <div class="track"><i id="bar"></i></div><span class="pct" id="pct">0%</span>
+  </div>
+
+  <div class="board" id="board"></div>
+
+  <div class="stats">
+    <div class="stat"><div class="label">Taps</div><div class="value" id="s-taps">0</div></div>
+    <div class="stat"><div class="label">Par</div><div class="value" id="s-par">–</div></div>
+    <div class="stat"><div class="label">Time</div><div class="value" id="s-time">0:00</div></div>
+  </div>
+
+  <div class="actions">
+    <button class="btn" id="undo">Undo</button>
+    <button class="btn" id="restart">Restart</button>
+    <button class="btn" id="hint">Hint</button>
+    <select class="btn" id="size" aria-label="Practice grid size" hidden>
+      <option value="5" selected>5 × 5</option><option value="6">6 × 6</option><option value="7">7 × 7</option>
+    </select>
+    <button class="btn" id="newp" hidden>New kolam</button>
+  </div>
+
+  <section class="result" id="result" hidden>
+    <div>
+      <div class="stars" id="r-stars"></div>
+      <h2 id="r-title">Kolam complete!</h2>
+    </div>
+    <p id="r-sub"></p>
+    <img class="picture" id="r-picture" alt="Your finished kolam with today's result">
+    <div class="actions">
+      <button class="btn primary" id="share-pic">Share picture</button>
+      <button class="btn" id="copy">Copy result</button>
+    </div>
+    <span class="toast" id="toast" aria-live="polite"></span>
+    <div class="compare" id="compare" hidden>
+      <h3>How you did today</h3>
+      <p id="c-text"></p>
+      <div class="hist" id="c-hist"></div>
+    </div>
+    <form class="signup" id="signup" novalidate>
+      <label for="email">Get the special festival kolams by email</label>
+      <div class="row">
+        <input id="email" name="email" type="email" autocomplete="email" placeholder="you@example.com" required>
+        <button class="btn primary" type="submit">Join</button>
+      </div>
+      <label class="consent"><input type="checkbox" id="consent"> <span id="consent-text">Email me about festival kolams and new features. I can unsubscribe at any time.</span></label>
+      <span class="signup-msg" id="signup-msg" aria-live="polite"></span>
+    </form>
+    <p class="next" id="r-next"></p>
+  </section>
+
+  <details>
+    <summary>Rules</summary>
+    <ul>
+      <li>Every puzzle is a kolam cut into square tiles, with each tile turned at random.</li>
+      <li>Tap a tile to turn it a quarter turn clockwise.</li>
+      <li>Bright dots are loose ends. A piece lights up in colour once all its ends connect.</li>
+      <li>You win when there are no loose ends and the whole kolam is one single line.</li>
+      <li>Tip: start at the edges and corners. A line can't run off the board, so those tiles have fewer ways to fit.</li>
+      <li>Par is the fewest taps that solve it. Three stars at or under par, two within 5 taps of it. Using a hint caps it at two.</li>
+      <li>A new kolam and a new set of colours appear every day at midnight, from 5 × 5 early in the week to 7 × 7 at the weekend.</li>
+    </ul>
+  </details>
+  <p class="about">Across South India, kolams are drawn at dawn in rice flour on the doorstep. Sikku kolams loop around a grid of dots with one continuous line that returns to where it began. Every solution here is one such line, symmetric when turned around.</p>
+  <footer><a href="/privacy.html">Privacy</a><span>Add Daily Kolam to your home screen to play it like an app.</span></footer>
+</div>
+
+<div class="tut" id="tut" role="dialog" aria-modal="true" aria-labelledby="tut-title" hidden>
+  <div class="tut-card">
+    <div class="tut-top">
+      <div class="tut-steps" id="tut-steps" role="img"></div>
+      <button class="linkbtn" id="tut-skip">Skip</button>
+    </div>
+    <h2 id="tut-title"></h2>
+    <p id="tut-text"></p>
+    <div class="board tut-board" id="tut-board"></div>
+    <p class="tut-msg" id="tut-msg" aria-live="polite"></p>
+    <div class="tut-tools">
+      <button class="btn" id="tut-reset">Reset</button>
+      <button class="btn" id="tut-hint">Hint</button>
+    </div>
+    <div class="tut-nav">
+      <button class="btn" id="tut-back">Back</button>
+      <button class="btn primary" id="tut-next">Next</button>
+    </div>
+  </div>
+</div>
+
+<script type="module">
+import { seeded, generate, genSolution, looseEnds, countLoops, tapsToFit, puzzleForDay, sizeForDay } from "./kolam.js";
+
+// ---------- colours ----------
+// One festival palette per day; pieces take a colour by their ring, counted in from the edge,
+// so the kolam's symmetry shows up as concentric bands.
+const PALETTES = [
+  { name: "Pongal", colors: ["#ffb12b", "#9be15d", "#ff6b4a", "#ffe066"] },
+  { name: "Diwali", colors: ["#ffc93c", "#ff4f8b", "#ff8a1f", "#b98bff"] },
+  { name: "Holi", colors: ["#ff5cad", "#3fd0c9", "#ffd23f", "#7ce36b"] },
+  { name: "Onam", colors: ["#ffd23f", "#ff8a1f", "#fff3e2", "#7ce36b"] },
+  { name: "Navratri", colors: ["#ff4f6d", "#ffb12b", "#4fc3ff", "#c86bff"] },
+  { name: "Margazhi", colors: ["#fff3e2", "#ff6b4a", "#ffb12b", "#f7a8c4"] },
+  { name: "Ugadi", colors: ["#9be15d", "#ffe066", "#ff8a5c", "#5fd3b0"] },
+];
+const colourOf = (pal, P, i) => { const r = Math.floor(i / P.C), c = i % P.C; return pal.colors[Math.min(r, c, P.R - 1 - r, P.C - 1 - c) % pal.colors.length]; };
+const DIM = "#4f5a85";
+
+// ---------- drawing ----------
+const NS = "http://www.w3.org/2000/svg";
+const el = (tag, attrs = {}) => { const e = document.createElementNS(NS, tag); for (const a in attrs) e.setAttribute(a, attrs[a]); return e; };
+const S = 60, O = 22;
+function portXY(x0, y0, p) { return [[x0 + S / 2, y0], [x0 + S, y0 + S / 2], [x0 + S / 2, y0 + S], [x0, y0 + S / 2]][p]; }
+function pieceD(x0, y0, a, b) {
+  const [ax, ay] = portXY(x0, y0, a), [bx, by] = portXY(x0, y0, b);
+  if ((a + b) % 2 === 0) return `M${ax} ${ay}L${bx} ${by}`;
+  const cx = (a === 1 || b === 1) ? x0 + S : x0, cy = (a === 2 || b === 2) ? y0 + S : y0;
+  const z = (ax - cx) * (by - cy) - (ay - cy) * (bx - cx);
+  return `M${ax} ${ay}A${S / 2} ${S / 2} 0 0 ${z > 0 ? 1 : 0} ${bx} ${by}`;
+}
+const joinedShare = (P, loose) => { const total = P.tiles.reduce((s, t) => s + t.length * 2, 0); return (total - loose) / total; };
+
+class Board {
+  constructor(container, P, onTap, label) {
+    this.P = P; this.onTap = onTap; this.container = container;
+    const w = P.C * S + 2 * O, h = P.R * S + 2 * O;
+    const svg = el("svg", { viewBox: `0 0 ${w} ${h}`, role: onTap ? "group" : "img", "aria-label": label });
+    container.style.aspectRatio = `${w} / ${h}`;
+    container.classList.remove("solved");
+    svg.append(el("rect", { class: "frame", x: 5, y: 5, width: w - 10, height: h - 10, rx: 22 }));
+    let grid = "";
+    for (let c = 1; c < P.C; c++) grid += `M${O + c * S} ${O}V${O + P.R * S}`;
+    for (let r = 1; r < P.R; r++) grid += `M${O} ${O + r * S}H${O + P.C * S}`;
+    this.grid = el("path", { class: "gridline", d: grid });
+    const dots = el("g");
+    for (let r = 1; r < P.R; r++) for (let c = 1; c < P.C; c++) dots.append(el("circle", { class: "dot", cx: O + c * S, cy: O + r * S, r: 4.5 }));
+    this.tilesG = el("g"); this.marks = el("g"); this.fx = el("g"); this.hitsG = el("g");
+    this.tileEls = []; this.cells = [];
+    P.tiles.forEach((t, i) => {
+      const r = Math.floor(i / P.C), c = i % P.C, x0 = O + c * S, y0 = O + r * S;
+      const g = el("g", { class: "tile" });
+      g.style.transformOrigin = `${x0 + S / 2}px ${y0 + S / 2}px`;
+      for (const [a, b] of t) g.append(el("path", { d: pieceD(x0, y0, a, b) }));
+      this.tilesG.append(g); this.tileEls.push(g);
+      if (onTap) {
+        const cell = el("rect", { class: "cell", x: x0 + 1, y: y0 + 1, width: S - 2, height: S - 2, rx: 6, tabindex: 0, role: "button",
+          "aria-label": `Tile in row ${r + 1}, column ${c + 1}` });
+        cell.addEventListener("click", () => this.onTap(i));
+        cell.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); this.onTap(i); } });
+        this.hitsG.append(cell); this.cells.push(cell);
+      }
+    });
+    svg.append(this.grid, dots, this.tilesG, this.fx, this.marks, this.hitsG);
+    container.replaceChildren(svg);
+  }
+  update(rots, { pal, glow = null, solved = false, only = null, instant = false } = {}) {
+    const loose = looseEnds(this.P, rots), bad = new Set(loose.map(l => l.r * this.P.C + l.c));
+    this.tileEls.forEach((g, i) => {
+      if (instant) g.style.transition = "none";
+      g.style.transform = `rotate(${rots[i] * 90}deg)`;
+      if (instant) { g.getBoundingClientRect(); g.style.transition = ""; }
+      const col = bad.has(i) ? DIM : colourOf(pal, this.P, i);
+      for (const p of g.children) p.setAttribute("stroke", col);
+    });
+    this.container.classList.toggle("solved", solved);
+    this.grid.style.opacity = solved ? "0" : "";
+    this.marks.replaceChildren();
+    if (!solved) for (const { r, c, p } of loose) {
+      const [x, y] = portXY(O + c * S, O + r * S, p);
+      this.marks.append(el("circle", { class: "loose", cx: x + [0, -7, 0, 7][p], cy: y + [7, 0, -7, 0][p], r: 5 }));
+    }
+    this.fx.replaceChildren();
+    if (glow != null && !solved) {
+      const r = Math.floor(glow / this.P.C), c = glow % this.P.C;
+      this.fx.append(el("rect", { class: "glow", x: O + c * S + 3, y: O + r * S + 3, width: S - 6, height: S - 6, rx: 8 }));
+    }
+    this.cells.forEach((cell, i) => {
+      const locked = solved || (only != null && i !== only);
+      cell.classList.toggle("locked", locked); cell.setAttribute("tabindex", locked ? -1 : 0);
+    });
+    return loose.length;
+  }
+}
+
+// ---------- picture to share (1080 x 1350) ----------
+function shareSVG(P, pal, lines) {
+  const W = 1080, H = 1350, size = 860, scale = size / (P.C * S), bx = (W - size) / 2, by = 250;
+  let s = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">`;
+  s += `<rect width="${W}" height="${H}" fill="#141a33"/>`;
+  s += `<text x="${W / 2}" y="130" text-anchor="middle" font-family="Trebuchet MS, Verdana, sans-serif" font-weight="700" font-size="84" fill="#fff3e2">Daily <tspan fill="#ffb12b">Kolam</tspan></text>`;
+  s += `<text x="${W / 2}" y="195" text-anchor="middle" font-family="Trebuchet MS, Verdana, sans-serif" font-size="38" fill="#b9c0dc">${lines[0]}</text>`;
+  s += `<rect x="${bx - 30}" y="${by - 30}" width="${size + 60}" height="${size + 60}" rx="48" fill="#1e2747" stroke="#ffb12b" stroke-width="10"/>`;
+  s += `<g transform="translate(${bx} ${by}) scale(${scale})">`;
+  for (let r = 1; r < P.R; r++) for (let c = 1; c < P.C; c++) s += `<circle cx="${c * S}" cy="${r * S}" r="4.5" fill="#fff3e2"/>`;
+  P.tiles.forEach((t, i) => {
+    const r = Math.floor(i / P.C), c = i % P.C, col = colourOf(pal, P, i);
+    for (const [a, b] of t) s += `<path d="${pieceD(c * S, r * S, a, b)}" fill="none" stroke="${col}" stroke-width="8" stroke-linecap="round"/>`;
+  });
+  s += `</g>`;
+  s += `<text x="${W / 2}" y="${by + size + 120}" text-anchor="middle" font-family="Trebuchet MS, Verdana, sans-serif" font-weight="700" font-size="50" fill="#ffb12b">${lines[1]}</text>`;
+  s += `<text x="${W / 2}" y="${by + size + 180}" text-anchor="middle" font-family="Trebuchet MS, Verdana, sans-serif" font-size="34" fill="#b9c0dc">${lines[2]}</text>`;
+  return s + `</svg>`;
+}
+async function svgToPng(svg) {
+  const img = new Image();
+  img.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg);
+  await img.decode();
+  const canvas = document.createElement("canvas"); canvas.width = 1080; canvas.height = 1350;
+  canvas.getContext("2d").drawImage(img, 0, 0);
+  return new Promise((res, rej) => canvas.toBlob(b => b ? res(b) : rej(new Error("no image")), "image/png"));
+}
+
+// ---------- dates ----------
+const LAUNCH = new Date(2026, 11, 1);
+const DAYNAMES = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+const pad = n => String(n).padStart(2, "0");
+const dateKey = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+const dayNum = d => Math.round((new Date(d.getFullYear(), d.getMonth(), d.getDate()) - LAUNCH) / 86400000) + 1;
+const fmtTime = s => `${Math.floor(s / 60)}:${pad(Math.floor(s % 60))}`;
+const stars = (taps, par, hints = 0) => Math.min(hints ? 2 : 3, taps <= par ? 3 : taps <= par + 5 ? 2 : 1);
+
+// ---------- this browser's storage ----------
+const STORE_KEY = "dailykolam:v3";
+const read = (k, fallback) => { try { const v = localStorage.getItem(k); return v == null ? fallback : JSON.parse(v); } catch (e) { return fallback; } };
+const write = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} };
+let data = read(STORE_KEY, { days: {} }); if (!data.days) data.days = {};
+// An anonymous id, so the server can keep one result per player per day. No name or account.
+let PLAYER = read("dailykolam:player", null);
+if (!PLAYER) { PLAYER = crypto.randomUUID(); write("dailykolam:player", PLAYER); }
+
+function streak() {
+  let n = 0; const d = new Date();
+  if (!data.days[dateKey(d)]?.solved) d.setDate(d.getDate() - 1);
+  while (data.days[dateKey(d)]?.solved) { n++; d.setDate(d.getDate() - 1); }
+  return n;
+}
+function renderLamps() {
+  const box = $("lamps"); box.replaceChildren();
+  const d = new Date(); d.setDate(d.getDate() - 6);
+  for (let k = 0; k < 7; k++) {
+    const i = document.createElement("i"); i.className = "lamp" + (data.days[dateKey(d)]?.solved ? " lit" : "");
+    box.append(i); d.setDate(d.getDate() + 1);
+  }
+  const n = document.createElement("span"); n.textContent = ` ${streak()}`; box.append(n);
+  box.setAttribute("aria-label", `Streak: ${streak()} day${streak() === 1 ? "" : "s"}`);
+}
+
+// ---------- loading a puzzle ----------
+async function dailyPuzzle(day) {
+  try {
+    const res = await fetch(`/puzzles/${day}.json`);
+    if (res.ok) { const p = await res.json(); return { P: { R: p.N, C: p.N, tiles: p.tiles }, start: p.start, par: p.par, N: p.N }; }
+  } catch (e) { /* offline or missing: build it here instead */ }
+  const p = puzzleForDay(day);
+  return { P: { R: p.N, C: p.N, tiles: p.tiles }, start: p.start, par: p.par, N: p.N };
+}
+
+// ---------- game ----------
+const $ = id => document.getElementById(id);
+let G = null, board = null, loadToken = 0;
+
+async function newGame(mode, size) {
+  const token = ++loadToken, today = new Date();
+  let z, N, label, pal;
+  if (mode === "daily") {
+    const day = dateKey(today);
+    z = await dailyPuzzle(day); N = z.N;
+    pal = PALETTES[dayNum(today) % PALETTES.length];
+    label = `<b>No. ${dayNum(today)}</b> · ${DAYNAMES[today.getDay()]} · ${N} × ${N}`;
+  } else {
+    N = size || 5;
+    const g = generate("practice-" + Math.random().toString(36).slice(2), N, N);
+    z = { P: g.P, start: g.start, par: g.par };
+    pal = PALETTES[Math.floor(Math.random() * PALETTES.length)];
+    label = `<b>Practice</b> · ${N} × ${N}`;
+  }
+  if (token !== loadToken) return;
+  G = { mode, key: dateKey(today), num: dayNum(today), N, P: z.P, start: z.start.slice(), rots: z.start.slice(), par: z.par, pal,
+        taps: 0, undo: [], elapsed: 0, startedAt: null, solved: false, hint: null, hints: 0, png: null, sent: false, beatPct: null };
+  if (mode === "daily") {
+    const s = data.days[G.key];
+    if (s && Array.isArray(s.rots) && s.rots.length === G.rots.length)
+      Object.assign(G, { rots: s.rots, taps: s.taps || 0, elapsed: s.elapsed || 0, solved: !!s.solved, hints: s.hints || 0 });
+  }
+  $("meta").innerHTML = label;
+  const pe = $("palette"); pe.textContent = `${mode === "daily" ? "Today's colours" : "Colours"}: ${pal.name}`;
+  const sw = document.createElement("span"); sw.className = "swatches";
+  for (const c of pal.colors) { const i = document.createElement("i"); i.style.background = c; sw.append(i); }
+  pe.append(sw);
+  $("s-par").textContent = G.par;
+  $("size").hidden = $("newp").hidden = mode !== "practice";
+  board = new Board($("board"), G.P, tap, `Kolam puzzle, ${N} by ${N} tiles`);
+  $("compare").hidden = true;
+  render(true);
+  if (G.solved) afterSolve();
+}
+const currentElapsed = () => G.elapsed + (G.startedAt && !G.solved ? (Date.now() - G.startedAt) / 1000 : 0);
+function persist() {
+  if (!G || G.mode !== "daily") return;
+  data.days[G.key] = { rots: G.rots, taps: G.taps, elapsed: currentElapsed(), solved: G.solved, hints: G.hints, par: G.par };
+  write(STORE_KEY, data);
+}
+function render(instant = false) {
+  const loose = board.update(G.rots, { pal: G.pal, glow: G.hint, solved: G.solved, instant });
+  const loops = loose === 0 ? countLoops(G.P, G.rots) : 0;
+  const share = G.solved ? 1 : joinedShare(G.P, loose);
+  $("bar").style.width = `${Math.round(share * 100)}%`;
+  $("bar").style.background = `linear-gradient(90deg, ${G.pal.colors.join(", ")})`;
+  $("pct").textContent = `${Math.round(share * 100)}%`;
+  $("s-taps").textContent = G.taps;
+  $("undo").disabled = G.solved || !G.undo.length;
+  $("restart").disabled = G.solved || !G.undo.length;
+  $("hint").disabled = G.solved;
+  $("status").innerHTML = G.solved ? "Every piece joined. <strong>That's a sikku kolam.</strong>"
+    : G.hint != null ? "Hint: keep tapping the <strong>glowing tile</strong> until it lights up."
+    : loose === 0 && loops > 1 ? `No loose ends, but the line makes <strong>${loops} separate loops</strong>. Turn a tile with two curves to join them.`
+    : G.taps === 0 ? "Pieces light up when all their ends connect. Tip: start with the corners."
+    : `${loose} loose end${loose === 1 ? "" : "s"} left.`;
+  $("result").hidden = !G.solved;
+  renderLamps();
+  tick();
+}
+function tap(i) {
+  if (!G || G.solved) return;
+  if (!G.startedAt) G.startedAt = Date.now();
+  G.rots[i]++; G.taps++; G.undo.push(i);
+  if (G.hint !== i || tapsToFit(G.P.tiles[i], G.rots[i] % 4) === 0) G.hint = null;
+  let justSolved = false;
+  if (looseEnds(G.P, G.rots).length === 0 && countLoops(G.P, G.rots) === 1) {
+    G.elapsed = currentElapsed(); G.startedAt = null; G.solved = true; G.hint = null; justSolved = true;
+  }
+  persist(); render();
+  if (justSolved) afterSolve();
+}
+$("undo").addEventListener("click", () => { const i = G.undo.pop(); if (i === undefined) return; G.rots[i]--; G.hint = null; persist(); render(); });
+$("restart").addEventListener("click", () => { G.rots = G.start.slice(); G.undo = []; G.hint = null; persist(); render(true); });
+function pickHint(P, rots) {
+  const loose = new Set(looseEnds(P, rots).map(l => l.r * P.C + l.c));
+  const wrong = P.tiles.map((t, i) => tapsToFit(t, ((rots[i] % 4) + 4) % 4) > 0 ? i : -1).filter(i => i >= 0);
+  return wrong.find(i => loose.has(i)) ?? wrong[0] ?? null;
+}
+$("hint").addEventListener("click", () => {
+  if (!G || G.solved) return;
+  G.hint = pickHint(G.P, G.rots); if (G.hint == null) return;
+  G.hints++; persist(); render();
+});
+
+// ---------- result and sharing ----------
+function resultLines() {
+  const t = fmtTime(Math.round(G.elapsed)), hint = G.hints ? ` · ${G.hints} hint${G.hints > 1 ? "s" : ""}` : "";
+  const head = G.mode === "daily" ? `No. ${G.num} · ${G.N}×${G.N} · ${G.pal.name}` : `Practice · ${G.N}×${G.N}`;
+  return [head, `${"✦".repeat(stars(G.taps, G.par, G.hints))} ${G.taps} taps · ${t}`, `par ${G.par}${hint}`];
+}
+function shareText() {
+  const [head, main, sub] = resultLines();
+  let txt = `Daily Kolam ${head}\n${main} (${sub})`;
+  if (G.mode === "daily") txt += `\nStreak ${streak()} 🪔`;
+  if (G.beatPct != null) txt += `\nFewer taps than ${G.beatPct}% of players`;
+  return txt + `\n${location.origin}`;
+}
+async function afterSolve() {
+  const n = stars(G.taps, G.par, G.hints);
+  $("r-stars").textContent = "✦".repeat(n) + "✧".repeat(3 - n);
+  $("r-title").textContent = n === 3 ? "Perfect kolam!" : n === 2 ? "Beautifully drawn." : "Kolam complete!";
+  $("r-sub").textContent = `${G.taps} taps against a par of ${G.par} in ${fmtTime(Math.round(G.elapsed))}` +
+    (G.hints ? `, with ${G.hints} hint${G.hints > 1 ? "s" : ""}` : "") + ".";
+  $("r-next").hidden = G.mode !== "daily";
+  $("signup").hidden = !!read("dailykolam:subscribed", false);
+  const svg = shareSVG(G.P, G.pal, resultLines());
+  $("r-picture").src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg);
+  $("toast").textContent = "";
+  if (G.mode === "daily") sendResult();
+  try { G.png = await svgToPng(svg); } catch (e) { G.png = null; }
+  $("share-pic").hidden = !G.png;
+}
+$("copy").addEventListener("click", () => {
+  const text = shareText();
+  const done = () => { $("toast").textContent = "Copied. Paste it in your group chat."; };
+  const fallback = () => { $("toast").textContent = text; };
+  try { navigator.clipboard.writeText(text).then(done, fallback); } catch (e) { fallback(); }
+});
+// Phones open their share sheet (WhatsApp, Instagram, Messages); computers download the picture.
+const probeFile = () => new File([new Blob(["x"], { type: "image/png" })], "x.png", { type: "image/png" });
+const canShareFiles = !!(navigator.canShare && (() => { try { return navigator.canShare({ files: [probeFile()] }); } catch (e) { return false; } })());
+$("share-pic").textContent = canShareFiles ? "Share picture" : "Save picture";
+$("share-pic").addEventListener("click", async () => {
+  if (!G || !G.png) return;
+  const name = G.mode === "daily" ? `daily-kolam-${G.num}.png` : "daily-kolam-practice.png";
+  if (canShareFiles) {
+    try { await navigator.share({ files: [new File([G.png], name, { type: "image/png" })], text: shareText() }); return; }
+    catch (e) { if (e && e.name === "AbortError") return; }
+  }
+  const url = URL.createObjectURL(G.png), a = document.createElement("a");
+  a.href = url; a.download = name; document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 5000);
+  $("toast").textContent = "Picture saved. Post it to your story or send it to the family group.";
+});
+
+// ---------- today's players ----------
+async function sendResult() {
+  $("compare").hidden = false;
+  $("c-text").textContent = "Comparing with today's players…";
+  try {
+    let res;
+    if (!G.sent) {
+      res = await fetch("/api/result", { method: "POST", headers: { "content-type": "application/json" },
+        body: JSON.stringify({ player: PLAYER, day: G.key, rots: G.rots.map(r => ((r % 4) + 4) % 4), taps: G.taps, secs: Math.round(G.elapsed), hints: G.hints }) });
+      G.sent = res.ok;
+    } else res = await fetch(`/api/stats?day=${G.key}&player=${PLAYER}`);
+    if (!res.ok) throw new Error("status " + res.status);
+    renderCompare(await res.json());
+  } catch (e) {
+    $("c-text").textContent = "Today's results can't be reached right now.";
+    $("c-hist").replaceChildren();
+  }
+}
+function renderCompare(s) {
+  const mine = s.mine;
+  if (!s.others) {
+    G.beatPct = null;
+    $("c-text").textContent = "You're the first to finish today. Check back later to see how you compare.";
+  } else {
+    G.beatPct = Math.round(100 * s.beaten / s.others);
+    $("c-text").textContent = `You used fewer taps than ${G.beatPct}% of the ${s.others} other player${s.others === 1 ? "" : "s"} who finished today.`;
+  }
+  const labels = ["At or under par", "1 to 5 over", "6 to 15 over", "16+ over"];
+  const d = mine.taps - s.par, myB = d <= 0 ? 0 : d <= 5 ? 1 : d <= 15 ? 2 : 3;
+  const counts = s.buckets.map((n, k) => n + (k === myB ? 1 : 0)), max = Math.max(...counts, 1);
+  const hist = $("c-hist"); hist.replaceChildren();
+  labels.forEach((label, k) => {
+    const l = document.createElement("span"); l.className = "lab" + (k === myB ? " me" : ""); l.textContent = label + (k === myB ? " (you)" : "");
+    const b = document.createElement("div"); b.className = "bar" + (k === myB ? " me" : ""); b.style.width = `${Math.round(100 * counts[k] / max)}%`;
+    const v = document.createElement("span"); v.textContent = counts[k];
+    hist.append(l, b, v);
+  });
+}
+
+// ---------- email list ----------
+$("signup").addEventListener("submit", async e => {
+  e.preventDefault();
+  const email = $("email").value.trim(), msg = $("signup-msg");
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) { msg.textContent = "Check your email address."; $("email").focus(); return; }
+  if (!$("consent").checked) { msg.textContent = "Tick the box to agree to the emails."; return; }
+  msg.textContent = "Joining…";
+  try {
+    const res = await fetch("/api/subscribe", { method: "POST", headers: { "content-type": "application/json" },
+      body: JSON.stringify({ email, consent: true, player: PLAYER }) });
+    const out = await res.json().catch(() => ({}));
+    if (!res.ok) { msg.textContent = out.error || "That didn't work. Try again in a moment."; return; }
+    write("dailykolam:subscribed", true);
+    msg.textContent = "You're on the list. We'll email you before the next festival kolam.";
+    $("email").disabled = true; $("consent").disabled = true;
+  } catch (err) { msg.textContent = "You seem to be offline. Try again when you're connected."; }
+});
+
+function tick() {
+  if (!G) return;
+  $("s-time").textContent = fmtTime(currentElapsed());
+  if (G.solved && G.mode === "daily") {
+    const now = new Date(), mid = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
+    const s = Math.max(0, Math.floor((mid - now) / 1000));
+    $("r-next").textContent = `Next kolam in ${Math.floor(s / 3600)}h ${pad(Math.floor(s % 3600 / 60))}m ${pad(s % 60)}s`;
+    if (s === 0) setTimeout(() => setMode("daily"), 1500);
+  }
+}
+setInterval(tick, 1000);
+addEventListener("pagehide", persist);
+
+function setMode(m) {
+  $("tab-daily").setAttribute("aria-pressed", m === "daily");
+  $("tab-practice").setAttribute("aria-pressed", m === "practice");
+  newGame(m, +$("size").value);
+}
+$("tab-daily").addEventListener("click", () => setMode("daily"));
+$("tab-practice").addEventListener("click", () => setMode("practice"));
+$("newp").addEventListener("click", () => newGame("practice", +$("size").value));
+$("size").addEventListener("change", () => newGame("practice", +$("size").value));
+
+// ---------- tutorial ----------
+const TUT_KEY = "dailykolam:tutorial4";
+const TUT_PAL = PALETTES[0];
+function tutPuzzle(i) {
+  // 3 x 3 can't hold one closed line through every tile, so the small boards are 3 x 4.
+  if (i === 0) { const P = genSolution(seeded("tut-solved"), 3, 4); return { P, start: P.tiles.map(() => 0), view: true }; }
+  if (i === 1) return { P: { R: 2, C: 2, tiles: [[[1, 2]], [[2, 3]], [[0, 1]], [[0, 3]]] }, start: [2, 0, 0, 0], only: 0 };
+  const P = genSolution(seeded("tut-play"), 3, 4), start = P.tiles.map(() => 0);
+  const turnable = P.tiles.map((t, k) => t.length === 1 ? k : -1).filter(k => k >= 0);
+  for (const k of [turnable[0], turnable[Math.floor(turnable.length / 2)], turnable[turnable.length - 1]]) {
+    let r = 1; while (tapsToFit(P.tiles[k], r) === 0 && r < 3) r++;
+    start[k] = r;
+  }
+  return { P, start, free: true };
+}
+const TUT = [
+  { title: "The aim: one unbroken line",
+    text: "This is a solved puzzle. There's no shape to memorise: you win when every piece connects into <strong>one closed line</strong> with no loose ends. Each puzzle starts with its tiles turned the wrong way." },
+  { title: "Tap a tile to turn it",
+    text: "The <strong>bright dots</strong> are loose ends, where the line doesn't connect. Tap the glowing tile and watch it turn. Keep tapping until it lights up in colour." },
+  { title: "Your turn",
+    text: "Pieces light up once all their ends connect. Three tiles here are turned the wrong way. Fix them so the whole kolam lights up. Stuck? Press Hint." },
+];
+const T = { i: 0 };
+function tutStart(i) {
+  const puz = tutPuzzle(i);
+  Object.assign(T, { i, puz, rots: puz.start.slice(), taps: 0, done: !!puz.view, hint: null });
+  T.board = new Board($("tut-board"), puz.P, puz.view ? null : tutTap, "Tutorial kolam");
+  $("tut-msg").textContent = "";
+  tutRender(true);
+}
+function tutRender(instant = false) {
+  const s = TUT[T.i], puz = T.puz;
+  $("tut-title").textContent = s.title;
+  $("tut-text").innerHTML = s.text;
+  $("tut-steps").replaceChildren(...TUT.map((_, k) => { const d = document.createElement("span"); d.className = "pip" + (k === T.i ? " on" : k < T.i ? " past" : ""); return d; }));
+  $("tut-steps").setAttribute("aria-label", `Step ${T.i + 1} of ${TUT.length}`);
+  const glow = T.hint != null ? T.hint : puz.only != null && !T.done ? puz.only : null;
+  T.board.update(T.rots, { pal: TUT_PAL, glow, solved: T.done, only: puz.only ?? null, instant });
+  $("tut-reset").hidden = !puz.free;
+  $("tut-hint").hidden = !puz.free || T.done;
+  $("tut-back").disabled = T.i === 0;
+  $("tut-next").disabled = !T.done;
+  $("tut-next").textContent = T.i === TUT.length - 1 ? "Play today's kolam" : "Next";
+}
+function tutTap(i) {
+  if (T.done) return;
+  const P = T.puz.P;
+  T.rots[i]++; T.taps++;
+  if (T.hint !== i || tapsToFit(P.tiles[i], T.rots[i] % 4) === 0) T.hint = null;
+  const loose = looseEnds(P, T.rots).length, solved = loose === 0 && countLoops(P, T.rots) === 1;
+  let msg;
+  if (solved) {
+    T.done = true;
+    msg = T.i === 1 ? "Connected. It lit up because all its ends meet."
+      : "That's the whole game. Each day brings a new kolam in new colours. Par is the fewest taps it takes.";
+  } else msg = T.i === 1 ? "It turned a quarter. Not there yet. Tap again." : `${loose} loose end${loose === 1 ? "" : "s"} left.`;
+  $("tut-msg").textContent = msg;
+  tutRender();
+}
+function openTutorial() { $("tut").hidden = false; document.body.style.overflow = "hidden"; tutStart(0); $("tut-next").focus(); }
+function closeTutorial() { $("tut").hidden = true; document.body.style.overflow = ""; write(TUT_KEY, true); }
+$("howto").addEventListener("click", openTutorial);
+$("tut-skip").addEventListener("click", () => { closeTutorial(); $("howto").focus(); });
+$("tut-back").addEventListener("click", () => { if (T.i > 0) tutStart(T.i - 1); });
+$("tut-next").addEventListener("click", () => { if (!T.done) return; if (T.i < TUT.length - 1) tutStart(T.i + 1); else { closeTutorial(); setMode("daily"); } });
+$("tut-reset").addEventListener("click", () => tutStart(T.i));
+$("tut-hint").addEventListener("click", () => {
+  T.hint = pickHint(T.puz.P, T.rots);
+  $("tut-msg").textContent = T.hint != null ? "Tap the glowing tile until it lights up." : "";
+  tutRender();
+});
+document.addEventListener("keydown", e => { if (e.key === "Escape" && !$("tut").hidden) closeTutorial(); });
+
+// ---------- start ----------
+setMode("daily");
+if (!read(TUT_KEY, false)) openTutorial();
+if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("/sw.js").catch(() => {});
+</script>
+</body>
+</html>

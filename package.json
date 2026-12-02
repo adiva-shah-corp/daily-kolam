@@ -1,0 +1,12 @@
+{
+  "name": "daily-kolam",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "puzzles": "node scripts/make-puzzles.mjs",
+    "icons": "node scripts/make-images.cjs"
+  },
+  "devDependencies": {
+    "wrangler": "^4.0.0"
+  }
+}
