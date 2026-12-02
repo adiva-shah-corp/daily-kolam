@@ -237,12 +237,12 @@ footer a { color: var(--muted); }
       <div class="hist" id="c-hist"></div>
     </div>
     <form class="signup" id="signup" novalidate>
-      <label for="email">Get the special festival kolams by email</label>
+      <label for="email">Get game news and special editions by email</label>
       <div class="row">
         <input id="email" name="email" type="email" autocomplete="email" placeholder="you@example.com" required>
         <button class="btn primary" type="submit">Join</button>
       </div>
-      <label class="consent"><input type="checkbox" id="consent"> <span id="consent-text">Email me about festival kolams and new features. I can unsubscribe at any time.</span></label>
+      <label class="consent"><input type="checkbox" id="consent"> <span id="consent-text">Email me Daily Kolam news and special editions. I can unsubscribe at any time.</span></label>
       <span class="signup-msg" id="signup-msg" aria-live="polite"></span>
     </form>
     <p class="next" id="r-next"></p>
@@ -672,7 +672,7 @@ $("signup").addEventListener("submit", async e => {
     const out = await res.json().catch(() => ({}));
     if (!res.ok) { msg.textContent = out.error || "That didn't work. Try again in a moment."; return; }
     write("dailykolam:subscribed", true);
-    msg.textContent = "You're on the list. We'll email you before the next festival kolam.";
+    msg.textContent = "You're on the list. We'll email you when there's something new.";
     $("email").disabled = true; $("consent").disabled = true;
   } catch (err) { msg.textContent = "That didn't go through. Check your connection and try again."; }
 });

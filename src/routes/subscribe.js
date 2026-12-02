@@ -1,7 +1,7 @@
 // POST /api/subscribe — add someone to the email list, with the wording they agreed to.
 import { json, isPlayerId } from "../lib.js";
 
-export const CONSENT = "Email me about festival kolams and new features. I can unsubscribe at any time.";
+export const CONSENT = "Email me Daily Kolam news and special editions. I can unsubscribe at any time.";
 
 export async function onRequestPost({ request, env }) {
   let body;

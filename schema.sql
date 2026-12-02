@@ -14,7 +14,7 @@ CREATE TABLE IF NOT EXISTS results (
 );
 CREATE INDEX IF NOT EXISTS results_by_day ON results (day);
 
--- People who asked to hear about festival kolams and new features.
+-- People who asked for Daily Kolam news and special editions by email.
 CREATE TABLE IF NOT EXISTS subscribers (
   email   TEXT    PRIMARY KEY,
   player  TEXT,
