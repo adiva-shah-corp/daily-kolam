@@ -8,6 +8,12 @@
     "binding": "ASSETS",
     "run_worker_first": ["/api/*"]
   },
-  // The D1 database connection ("d1_databases", binding "DB") is added once its ID is known; see README.
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "daily-kolam",
+      "database_id": "1d40f61c-75f6-4aad-9526-a35956bc7878"
+    }
+  ],
   "observability": { "enabled": true }
 }
