@@ -257,7 +257,7 @@ footer a { color: var(--muted); }
       <li>You win when there are no loose ends and the whole kolam is one single line.</li>
       <li>Tip: start at the edges and corners. A line can't run off the board, so those tiles have fewer ways to fit.</li>
       <li>Par is the fewest taps that solve it. Three stars at or under par, two within 5 taps of it. Using a hint caps it at two.</li>
-      <li>A new kolam and a new set of colours appear every day at midnight US Eastern time, from 5 × 5 early in the week to 7 × 7 at the weekend.</li>
+      <li>A new kolam and a new colour scheme appear every day at midnight US Eastern time, from 5 × 5 early in the week to 7 × 7 at the weekend.</li>
     </ul>
   </details>
   <p class="about">Across South India, kolams are drawn at dawn in rice flour on the doorstep. Sikku kolams loop around a grid of dots with one continuous line that returns to where it began. Every solution here is one such line, symmetric when turned around.</p>
@@ -289,16 +289,23 @@ footer a { color: var(--muted); }
 import { seeded, generate, genSolution, looseEnds, countLoops, tapsToFit, puzzleForDay, sizeForDay } from "./kolam.js";
 
 // ---------- colours ----------
-// One festival palette per day; pieces take a colour by their ring, counted in from the edge,
-// so the kolam's symmetry shows up as concentric bands.
+// Fourteen everyday palettes, named after things from a South Indian home or market, rotating every two weeks.
+// Pieces take a colour by their ring, counted in from the edge, so the kolam's symmetry shows up as concentric bands.
 const PALETTES = [
-  { name: "Pongal", colors: ["#ffb12b", "#9be15d", "#ff6b4a", "#ffe066"] },
-  { name: "Diwali", colors: ["#ffc93c", "#ff4f8b", "#ff8a1f", "#b98bff"] },
-  { name: "Holi", colors: ["#ff5cad", "#3fd0c9", "#ffd23f", "#7ce36b"] },
-  { name: "Onam", colors: ["#ffd23f", "#ff8a1f", "#fff3e2", "#7ce36b"] },
-  { name: "Navratri", colors: ["#ff4f6d", "#ffb12b", "#4fc3ff", "#c86bff"] },
-  { name: "Margazhi", colors: ["#fff3e2", "#ff6b4a", "#ffb12b", "#f7a8c4"] },
-  { name: "Ugadi", colors: ["#9be15d", "#ffe066", "#ff8a5c", "#5fd3b0"] },
+  { name: "Turmeric", colors: ["#ffd23f", "#ffb12b", "#fff3e2", "#ff8a5c"] },
+  { name: "Marigold Garland", colors: ["#ff9a1f", "#ffc933", "#7ce36b", "#fff3e2"] },
+  { name: "Peacock", colors: ["#2fd3c9", "#4fc3ff", "#9be15d", "#c86bff"] },
+  { name: "Lotus Pond", colors: ["#ff8fb8", "#fff3e2", "#5fd3b0", "#f7c6dc"] },
+  { name: "Jasmine", colors: ["#fff3e2", "#c6e85a", "#ffe9a8", "#9be15d"] },
+  { name: "Mango Season", colors: ["#ffb12b", "#c6e85a", "#ff6b4a", "#ffe066"] },
+  { name: "Monsoon", colors: ["#7fd6ff", "#5fd3b0", "#cfe8ff", "#9be15d"] },
+  { name: "Kumkum", colors: ["#ff4f5e", "#ffb12b", "#fff3e2", "#ff8fb8"] },
+  { name: "Banana Leaf", colors: ["#7ce36b", "#c6e85a", "#fff3e2", "#3fd0a0"] },
+  { name: "Kanjeevaram", colors: ["#ff4f8b", "#ffc93c", "#2fd3c9", "#c86bff"] },
+  { name: "Hibiscus", colors: ["#ff5c6c", "#ff8fb8", "#7ce36b", "#ffe066"] },
+  { name: "Sandalwood", colors: ["#f2c99a", "#e6a46a", "#fff3e2", "#d9be7a"] },
+  { name: "Coconut Grove", colors: ["#fff3e2", "#9be15d", "#d9b07a", "#5fd3b0"] },
+  { name: "Temple Gold", colors: ["#ffd23f", "#ff9a3c", "#ff5c5c", "#fff3e2"] },
 ];
 const colourOf = (pal, P, i) => { const r = Math.floor(i / P.C), c = i % P.C; return pal.colors[Math.min(r, c, P.R - 1 - r, P.C - 1 - c) % pal.colors.length]; };
 const DIM = "#4f5a85";
@@ -489,7 +496,7 @@ async function newGame(mode, size) {
   let z, N, label, pal;
   if (mode === "daily") {
     z = await dailyPuzzle(key); N = z.N;
-    pal = PALETTES[dayNumOf(key) % PALETTES.length];
+    pal = PALETTES[(dayNumOf(key) - 1) % PALETTES.length];
     label = `<b>No. ${dayNumOf(key)}</b> · ${DAYNAMES[weekdayOf(key)]} · ${N} × ${N}`;
   } else {
     N = size || 5;
