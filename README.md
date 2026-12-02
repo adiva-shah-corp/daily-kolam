@@ -1,5 +1,7 @@
 # Daily Kolam
 
+Live at **https://dailykolam.com**.
+
 A daily puzzle from South India's kolam tradition: turn the tiles until every piece joins into one unbroken, symmetric line.
 
 ## What's here
@@ -33,7 +35,7 @@ The site runs as a Cloudflare **Worker** with static assets, connected to this r
 ## Before a public launch
 
 - Add a contact email to `public/privacy.html` (the `Contact` section).
-- Once the site's address is final (its `workers.dev` address or your own domain), update the `og:image` address in `public/index.html`.
+- If the address ever changes from dailykolam.com, update `og:url`, `og:image` and `canonical` in `public/index.html`.
 - To send emails to the list, export the `subscribers` table from D1 into an email tool (Buttondown, Beehiiv or Kit), which handles unsubscribe links.
 
 ## Working on it locally
