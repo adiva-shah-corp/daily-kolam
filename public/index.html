@@ -257,7 +257,7 @@ footer a { color: var(--muted); }
       <li>You win when there are no loose ends and the whole kolam is one single line.</li>
       <li>Tip: start at the edges and corners. A line can't run off the board, so those tiles have fewer ways to fit.</li>
       <li>Par is the fewest taps that solve it. Three stars at or under par, two within 5 taps of it. Using a hint caps it at two.</li>
-      <li>A new kolam and a new set of colours appear every day at midnight, from 5 × 5 early in the week to 7 × 7 at the weekend.</li>
+      <li>A new kolam and a new set of colours appear every day at midnight US Eastern time, from 5 × 5 early in the week to 7 × 7 at the weekend.</li>
     </ul>
   </details>
   <p class="about">Across South India, kolams are drawn at dawn in rice flour on the doorstep. Sikku kolams loop around a grid of dots with one continuous line that returns to where it began. Every solution here is one such line, symmetric when turned around.</p>
@@ -408,11 +408,30 @@ async function svgToPng(svg) {
 }
 
 // ---------- dates ----------
-const LAUNCH = new Date(2026, 11, 1);
+// Everyone plays the same kolam, which changes at midnight US Eastern time (New York, with daylight saving).
+const TZ = "America/New_York";
 const DAYNAMES = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+const etFormat = new Intl.DateTimeFormat("en-CA", { timeZone: TZ, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23" });
+const etParts = (t = Date.now()) => Object.fromEntries(etFormat.formatToParts(new Date(t)).map(x => [x.type, x.value]));
+const todayKey = () => { const p = etParts(); return `${p.year}-${p.month}-${p.day}`; };
+const shiftKey = (key, n) => { const d = new Date(key + "T12:00:00Z"); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
+const weekdayOf = key => new Date(key + "T12:00:00Z").getUTCDay();
+const dayNumOf = key => Math.round((Date.parse(key + "T00:00:00Z") - Date.parse("2026-12-01T00:00:00Z")) / 86400000) + 1;
+// Seconds until the next midnight in New York. On the two nights a year the clocks change, that day is
+// 23 or 25 hours long, so the first guess is nudged by an hour.
+function secondsToNextKolam() {
+  const now = Date.now(), p = etParts(now);
+  let t = now + (86400 - (+p.hour * 3600 + +p.minute * 60 + +p.second)) * 1000;
+  const h = +etParts(t).hour;
+  if (h === 23) t += 3600 * 1000; else if (h === 1) t -= 3600 * 1000;
+  return Math.max(0, Math.round((t - now) / 1000));
+}
+// Network calls give up after 12 seconds, so a slow connection shows a message instead of waiting forever.
+function fetchWithTimeout(url, opts = {}, ms = 12000) {
+  const ctrl = new AbortController(), timer = setTimeout(() => ctrl.abort(), ms);
+  return fetch(url, { ...opts, signal: ctrl.signal }).finally(() => clearTimeout(timer));
+}
 const pad = n => String(n).padStart(2, "0");
-const dateKey = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-const dayNum = d => Math.round((new Date(d.getFullYear(), d.getMonth(), d.getDate()) - LAUNCH) / 86400000) + 1;
 const fmtTime = s => `${Math.floor(s / 60)}:${pad(Math.floor(s % 60))}`;
 const stars = (taps, par, hints = 0) => Math.min(hints ? 2 : 3, taps <= par ? 3 : taps <= par + 5 ? 2 : 1);
 
@@ -435,17 +454,17 @@ function newPlayerId() {
 if (!PLAYER) { PLAYER = newPlayerId(); write("dailykolam:player", PLAYER); }
 
 function streak() {
-  let n = 0; const d = new Date();
-  if (!data.days[dateKey(d)]?.solved) d.setDate(d.getDate() - 1);
-  while (data.days[dateKey(d)]?.solved) { n++; d.setDate(d.getDate() - 1); }
+  let n = 0, k = todayKey();
+  if (!data.days[k]?.solved) k = shiftKey(k, -1);
+  while (data.days[k]?.solved) { n++; k = shiftKey(k, -1); }
   return n;
 }
 function renderLamps() {
   const box = $("lamps"); box.replaceChildren();
-  const d = new Date(); d.setDate(d.getDate() - 6);
-  for (let k = 0; k < 7; k++) {
-    const i = document.createElement("i"); i.className = "lamp" + (data.days[dateKey(d)]?.solved ? " lit" : "");
-    box.append(i); d.setDate(d.getDate() + 1);
+  let k = shiftKey(todayKey(), -6);
+  for (let n = 0; n < 7; n++) {
+    const i = document.createElement("i"); i.className = "lamp" + (data.days[k]?.solved ? " lit" : "");
+    box.append(i); k = shiftKey(k, 1);
   }
   const n = document.createElement("span"); n.textContent = ` ${streak()}`; box.append(n);
   box.setAttribute("aria-label", `Streak: ${streak()} day${streak() === 1 ? "" : "s"}`);
@@ -454,7 +473,7 @@ function renderLamps() {
 // ---------- loading a puzzle ----------
 async function dailyPuzzle(day) {
   try {
-    const res = await fetch(`/puzzles/${day}.json`);
+    const res = await fetchWithTimeout(`/puzzles/${day}.json`, {}, 8000);
     if (res.ok) { const p = await res.json(); return { P: { R: p.N, C: p.N, tiles: p.tiles }, start: p.start, par: p.par, N: p.N }; }
   } catch (e) { /* offline or missing: build it here instead */ }
   const p = puzzleForDay(day);
@@ -466,13 +485,12 @@ const $ = id => document.getElementById(id);
 let G = null, board = null, loadToken = 0;
 
 async function newGame(mode, size) {
-  const token = ++loadToken, today = new Date();
+  const token = ++loadToken, key = todayKey();
   let z, N, label, pal;
   if (mode === "daily") {
-    const day = dateKey(today);
-    z = await dailyPuzzle(day); N = z.N;
-    pal = PALETTES[dayNum(today) % PALETTES.length];
-    label = `<b>No. ${dayNum(today)}</b> · ${DAYNAMES[today.getDay()]} · ${N} × ${N}`;
+    z = await dailyPuzzle(key); N = z.N;
+    pal = PALETTES[dayNumOf(key) % PALETTES.length];
+    label = `<b>No. ${dayNumOf(key)}</b> · ${DAYNAMES[weekdayOf(key)]} · ${N} × ${N}`;
   } else {
     N = size || 5;
     const g = generate("practice-" + Math.random().toString(36).slice(2), N, N);
@@ -481,7 +499,7 @@ async function newGame(mode, size) {
     label = `<b>Practice</b> · ${N} × ${N}`;
   }
   if (token !== loadToken) return;
-  G = { mode, key: dateKey(today), num: dayNum(today), N, P: z.P, start: z.start.slice(), rots: z.start.slice(), par: z.par, pal,
+  G = { mode, key, num: dayNumOf(key), N, P: z.P, start: z.start.slice(), rots: z.start.slice(), par: z.par, pal,
         taps: 0, undo: [], elapsed: 0, startedAt: null, solved: false, hint: null, hints: 0, png: null, sent: false, beatPct: null };
   if (mode === "daily") {
     const s = data.days[G.key];
@@ -609,10 +627,10 @@ async function sendResult() {
   try {
     let res;
     if (!G.sent) {
-      res = await fetch("/api/result", { method: "POST", headers: { "content-type": "application/json" },
+      res = await fetchWithTimeout("/api/result", { method: "POST", headers: { "content-type": "application/json" },
         body: JSON.stringify({ player: PLAYER, day: G.key, rots: G.rots.map(r => ((r % 4) + 4) % 4), taps: G.taps, secs: Math.round(G.elapsed), hints: G.hints }) });
       G.sent = res.ok;
-    } else res = await fetch(`/api/stats?day=${G.key}&player=${PLAYER}`);
+    } else res = await fetchWithTimeout(`/api/stats?day=${G.key}&player=${PLAYER}`);
     if (!res.ok) throw new Error("status " + res.status);
     renderCompare(await res.json());
   } catch (e) {
@@ -649,24 +667,23 @@ $("signup").addEventListener("submit", async e => {
   if (!$("consent").checked) { msg.textContent = "Tick the box to agree to the emails."; return; }
   msg.textContent = "Joining…";
   try {
-    const res = await fetch("/api/subscribe", { method: "POST", headers: { "content-type": "application/json" },
+    const res = await fetchWithTimeout("/api/subscribe", { method: "POST", headers: { "content-type": "application/json" },
       body: JSON.stringify({ email, consent: true, player: PLAYER }) });
     const out = await res.json().catch(() => ({}));
     if (!res.ok) { msg.textContent = out.error || "That didn't work. Try again in a moment."; return; }
     write("dailykolam:subscribed", true);
     msg.textContent = "You're on the list. We'll email you before the next festival kolam.";
     $("email").disabled = true; $("consent").disabled = true;
-  } catch (err) { msg.textContent = "You seem to be offline. Try again when you're connected."; }
+  } catch (err) { msg.textContent = "That didn't go through. Check your connection and try again."; }
 });
 
 function tick() {
   if (!G) return;
   $("s-time").textContent = fmtTime(currentElapsed());
   if (G.solved && G.mode === "daily") {
-    const now = new Date(), mid = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
-    const s = Math.max(0, Math.floor((mid - now) / 1000));
-    $("r-next").textContent = `Next kolam in ${Math.floor(s / 3600)}h ${pad(Math.floor(s % 3600 / 60))}m ${pad(s % 60)}s`;
-    if (s === 0) setTimeout(() => setMode("daily"), 1500);
+    const s = secondsToNextKolam();
+    $("r-next").textContent = `Next kolam in ${Math.floor(s / 3600)}h ${pad(Math.floor(s % 3600 / 60))}m ${pad(s % 60)}s (midnight US Eastern)`;
+    if (todayKey() !== G.key) setMode("daily");
   }
 }
 setInterval(tick, 1000);
