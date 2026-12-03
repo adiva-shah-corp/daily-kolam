@@ -96,6 +96,12 @@ h1 span { color: var(--marigold); }
 .stat { border-top: 1px solid var(--rule); padding-top: 5px; min-width: 0; }
 .stat .label { font-size: 0.72rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
 .stat .value { font-family: var(--display); font-size: 1.45rem; font-weight: 800; font-variant-numeric: tabular-nums; line-height: 1.15; }
+.stat .value .of { color: var(--muted); font-size: 0.72em; font-weight: 700; }
+.stars-live { color: var(--marigold); letter-spacing: 0.12em; }
+.stars-live .off { color: var(--surface-2); }
+.stars-live.drop { animation: drop 0.6s ease-out; }
+@keyframes drop { 30% { transform: scale(1.25); color: var(--cream); } }
+.status .budget { color: var(--marigold); font-weight: 600; white-space: nowrap; }
 
 .actions { display: flex; gap: 8px; flex-wrap: wrap; }
 .btn {
@@ -156,6 +162,7 @@ details ul { padding-left: 1.2em; margin: 8px 0; }
   .stat .value { font-size: 1.25rem; }
 }
 @media (prefers-reduced-motion: reduce) {
+  .stars-live.drop { animation: none; }
   .tile, .track i { transition: none; }
   .glow { animation: none; opacity: 0.8; }
   .board.solved svg { animation: none; }
@@ -195,7 +202,7 @@ footer a { color: var(--muted); }
   </div>
   <div class="meta"><span id="meta">Loading today's kolam…</span><span id="palette"></span></div>
 
-  <p class="aim">Tap tiles to turn them. Connect every piece so there are no loose ends.</p>
+  <p class="aim">Tap tiles to turn them. Connect every piece in as few taps as you can.</p>
   <p class="status" id="status" aria-live="polite"></p>
   <div class="progress" aria-label="How much of the kolam is joined">
     <div class="track"><i id="bar"></i></div><span class="pct" id="pct">0%</span>
@@ -204,8 +211,8 @@ footer a { color: var(--muted); }
   <div class="board" id="board"></div>
 
   <div class="stats">
-    <div class="stat"><div class="label">Taps</div><div class="value" id="s-taps">0</div></div>
-    <div class="stat"><div class="label">Par</div><div class="value" id="s-par">–</div></div>
+    <div class="stat"><div class="label">Taps / par</div><div class="value"><span id="s-taps">0</span><span class="of"> / <span id="s-par">–</span></span></div></div>
+    <div class="stat"><div class="label">On track for</div><div class="value stars-live" id="s-stars" aria-live="polite">✦✦✦</div></div>
     <div class="stat"><div class="label">Time</div><div class="value" id="s-time">0:00</div></div>
   </div>
 
@@ -540,17 +547,29 @@ function render(instant = false) {
   $("bar").style.background = `linear-gradient(90deg, ${G.pal.colors.join(", ")})`;
   $("pct").textContent = `${Math.round(share * 100)}%`;
   $("s-taps").textContent = G.taps;
+  // Stars you can still get: finishing takes at least one more tap unless you're done.
+  const best = stars(G.solved ? G.taps : G.taps + 1, G.par, G.hints), sEl = $("s-stars");
+  sEl.innerHTML = "✦".repeat(best) + `<span class="off">${"✦".repeat(3 - best)}</span>`;
+  sEl.setAttribute("aria-label", `${best} star${best === 1 ? "" : "s"}`);
+  if (G.lastBest != null && best < G.lastBest) { sEl.classList.remove("drop"); void sEl.offsetWidth; sEl.classList.add("drop"); }
+  G.lastBest = best;
   $("undo").disabled = G.solved || !G.undo.length;
   $("restart").disabled = G.solved || !G.undo.length;
   $("hint").disabled = G.solved;
   $("status").innerHTML = G.solved ? "Every piece joined. <strong>Your kolam is complete.</strong>"
     : G.hint != null ? "Hint: keep tapping the <strong>glowing tile</strong> until it lights up."
-    : loose === 0 && loops > 1 ? `No loose ends, but the line makes <strong>${loops} separate loops</strong>. Turn a tile with two curves to join them.`
-    : G.taps === 0 ? "Pieces light up when all their ends connect. Tip: start with the corners."
-    : `${loose} loose end${loose === 1 ? "" : "s"} left.`;
+    : G.taps === 0 ? `Finish in <strong>${G.par} taps or fewer</strong> for three stars. Every tap counts, so look before you tap.`
+    : `${loose} loose end${loose === 1 ? "" : "s"} left · <span class="budget">${budgetText()}</span>`;
   $("result").hidden = !G.solved;
   renderLamps();
   tick();
+}
+// How many taps are left before the next star is lost.
+function budgetText() {
+  const left3 = G.par - G.taps, left2 = G.par + 5 - G.taps, s = n => n === 1 ? "" : "s";
+  if (!G.hints && left3 >= 1) return `${left3} tap${s(left3)} left for ✦✦✦`;
+  if (left2 >= 1) return `${left2} tap${s(left2)} left for ✦✦`;
+  return "Finish to keep your streak";
 }
 function tap(i) {
   if (!G || G.solved) return;
@@ -711,16 +730,17 @@ $("newp").addEventListener("click", () => newGame("practice", +$("size").value))
 $("size").addEventListener("change", () => newGame("practice", +$("size").value));
 
 // ---------- tutorial ----------
-const TUT_KEY = "dailykolam:tutorial4";
+const TUT_KEY = "dailykolam:tutorial5";
 const TUT_PAL = PALETTES[0];
 function tutPuzzle(i) {
   // 3 x 3 can't hold one closed line through every tile, so the small boards are 3 x 4.
   if (i === 0) { const P = genSolution(seeded("tut-solved"), 3, 4); return { P, start: P.tiles.map(() => 0), view: true }; }
   if (i === 1) return { P: { R: 2, C: 2, tiles: [[[1, 2]], [[2, 3]], [[0, 1]], [[0, 3]]] }, start: [2, 0, 0, 0], only: 0 };
+  if (i === 3) { const P = genSolution(seeded("tut-play"), 3, 4); return { P, start: P.tiles.map(() => 0), view: true }; }
   const P = genSolution(seeded("tut-play"), 3, 4), start = P.tiles.map(() => 0);
   const turnable = P.tiles.map((t, k) => t.length === 1 ? k : -1).filter(k => k >= 0);
   for (const k of [turnable[0], turnable[Math.floor(turnable.length / 2)], turnable[turnable.length - 1]]) {
-    let r = 1; while (tapsToConnect(P.tiles[k], r) === 0 && r < 3) r++;
+    let r = 3; while (tapsToConnect(P.tiles[k], r) !== 1 && r > 1) r--; // one tap fixes each, so par is 3
     start[k] = r;
   }
   return { P, start, free: true };
@@ -731,7 +751,9 @@ const TUT = [
   { title: "Tap a tile to turn it",
     text: "The <strong>bright dots</strong> are loose ends, where the line doesn't connect. Tap the glowing tile and watch it turn. Keep tapping until it lights up in colour." },
   { title: "Your turn",
-    text: "Pieces light up once all their ends connect. Three tiles here are turned the wrong way. Fix them so the whole kolam lights up. Stuck? Press Hint." },
+    text: "Pieces light up once all their ends connect. Three tiles here are turned the wrong way. Fix them <strong>in as few taps as you can</strong>. Stuck? Press Hint." },
+  { title: "Fewer taps, more stars",
+    text: "Every kolam has a <strong>par</strong>: the fewest taps that solve it. Finish at or under par for ✦✦✦, or within 5 taps of it for ✦✦. Every tap counts, even ones you undo, so look before you tap. Then see how your taps compare with everyone who played today." },
 ];
 const T = { i: 0 };
 function tutStart(i) {
@@ -764,9 +786,11 @@ function tutTap(i) {
   let msg;
   if (solved) {
     T.done = true;
+    const par = parFor(P, T.puz.start);
     msg = T.i === 1 ? "Connected. It lit up because all its ends meet."
-      : "That's the whole game. Each day brings a new kolam in new colours. Par is the fewest taps it takes.";
-  } else msg = T.i === 1 ? "It turned a quarter. Not there yet. Tap again." : `${loose} loose end${loose === 1 ? "" : "s"} left.`;
+      : `Solved in ${T.taps} tap${T.taps === 1 ? "" : "s"}. Par was ${par}${T.taps <= par ? ", so that's three stars." : "."} Next: how scoring works.`;
+  } else msg = T.i === 1 ? "It turned a quarter. Not there yet. Tap again."
+    : `${loose} loose end${loose === 1 ? "" : "s"} left · ${T.taps} tap${T.taps === 1 ? "" : "s"} so far (par ${parFor(P, T.puz.start)})`;
   $("tut-msg").textContent = msg;
   tutRender();
 }
