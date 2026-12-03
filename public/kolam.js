@@ -173,10 +173,23 @@ export function sizeForDay(day) {
 }
 export function puzzleForDay(day) {
   const N = sizeForDay(day), z = generate("kolam3-" + day, N, N);
-  return { day, N, tiles: z.P.tiles, start: z.start, par: z.par };
+  return { day, N, tiles: z.P.tiles, start: z.start, par: parFor(z.P, z.start) };
 }
+// A puzzle is solved when every piece connects, with no loose ends. (It may then form more than one loop:
+// players can't tell those apart from one line, so it shouldn't stop them winning.)
 export function isSolved(P, rots) {
-  return rots.length === P.tiles.length && looseEnds(P, rots).length === 0 && countLoops(P, rots) === 1;
+  return rots.length === P.tiles.length && looseEnds(P, rots).length === 0;
+}
+// Fewest clockwise taps until a tile's ends point the way the solution needs. A four-way tile always fits,
+// whichever way it's turned, so it never needs a tap.
+export function tapsToConnect(pairs, rot) {
+  const goal = maskOf(pairs, 0);
+  for (let t = 0; t < 4; t++) if (maskOf(pairs, (rot + t) % 4) === goal) return t;
+  return 0;
+}
+// Par: the taps needed to connect everything from the scrambled start.
+export function parFor(P, start) {
+  return P.tiles.reduce((s, tile, i) => s + tapsToConnect(tile, ((start[i] % 4) + 4) % 4), 0);
 }
 
 export { seeded, generate, genSolution, looseEnds, countLoops, tapsToFit, rotPairs, kolamScore };

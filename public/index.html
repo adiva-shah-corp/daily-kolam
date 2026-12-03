@@ -13,7 +13,7 @@
 <meta name="apple-mobile-web-app-title" content="Daily Kolam">
 <meta property="og:type" content="website">
 <meta property="og:title" content="Daily Kolam">
-<meta property="og:description" content="Turn the tiles. Join every piece into one unbroken line. A new kolam every day.">
+<meta property="og:description" content="Turn the tiles until every piece connects. A new kolam every day.">
 <meta property="og:url" content="https://dailykolam.com/">
 <meta property="og:image" content="https://dailykolam.com/og.png">
 <link rel="canonical" href="https://dailykolam.com/">
@@ -195,7 +195,7 @@ footer a { color: var(--muted); }
   </div>
   <div class="meta"><span id="meta">Loading today's kolam…</span><span id="palette"></span></div>
 
-  <p class="aim">Tap tiles to turn them. Join every piece into one unbroken line.</p>
+  <p class="aim">Tap tiles to turn them. Connect every piece so there are no loose ends.</p>
   <p class="status" id="status" aria-live="polite"></p>
   <div class="progress" aria-label="How much of the kolam is joined">
     <div class="track"><i id="bar"></i></div><span class="pct" id="pct">0%</span>
@@ -254,7 +254,7 @@ footer a { color: var(--muted); }
       <li>Every puzzle is a kolam cut into square tiles, with each tile turned at random.</li>
       <li>Tap a tile to turn it a quarter turn clockwise.</li>
       <li>Bright dots are loose ends. A piece lights up in colour once all its ends connect.</li>
-      <li>You win when there are no loose ends and the whole kolam is one single line.</li>
+      <li>You win when every piece is connected, with no loose ends. The progress bar reaches 100% at the same moment.</li>
       <li>Tip: start at the edges and corners. A line can't run off the board, so those tiles have fewer ways to fit.</li>
       <li>Par is the fewest taps that solve it. Three stars at or under par, two within 5 taps of it. Using a hint caps it at two.</li>
       <li>A new kolam and a new colour scheme appear every day at midnight US Eastern time, from 5 × 5 early in the week to 7 × 7 at the weekend.</li>
@@ -286,7 +286,7 @@ footer a { color: var(--muted); }
 </div>
 
 <script type="module">
-import { seeded, generate, genSolution, looseEnds, countLoops, tapsToFit, puzzleForDay, sizeForDay } from "./kolam.js";
+import { seeded, generate, genSolution, looseEnds, tapsToFit, tapsToConnect, parFor, isSolved, puzzleForDay, sizeForDay } from "./kolam.js";
 
 // ---------- colours ----------
 // Fourteen everyday palettes, named after things from a South Indian home or market, rotating every two weeks.
@@ -501,7 +501,7 @@ async function newGame(mode, size) {
   } else {
     N = size || 5;
     const g = generate("practice-" + Math.random().toString(36).slice(2), N, N);
-    z = { P: g.P, start: g.start, par: g.par };
+    z = { P: g.P, start: g.start, par: parFor(g.P, g.start) };
     pal = PALETTES[Math.floor(Math.random() * PALETTES.length)];
     label = `<b>Practice</b> · ${N} × ${N}`;
   }
@@ -512,6 +512,8 @@ async function newGame(mode, size) {
     const s = data.days[G.key];
     if (s && Array.isArray(s.rots) && s.rots.length === G.rots.length)
       Object.assign(G, { rots: s.rots, taps: s.taps || 0, elapsed: s.elapsed || 0, solved: !!s.solved, hints: s.hints || 0 });
+    // Someone who connected everything before the rule changed gets their win when they come back.
+    if (!G.solved && G.taps > 0 && isSolved(G.P, G.rots)) { G.solved = true; persist(); }
   }
   $("meta").innerHTML = label;
   const pe = $("palette"); pe.textContent = `${mode === "daily" ? "Today's colours" : "Colours"}: ${pal.name}`;
@@ -533,7 +535,6 @@ function persist() {
 }
 function render(instant = false) {
   const loose = board.update(G.rots, { pal: G.pal, glow: G.hint, solved: G.solved, instant });
-  const loops = loose === 0 ? countLoops(G.P, G.rots) : 0;
   const share = G.solved ? 1 : joinedShare(G.P, loose);
   $("bar").style.width = `${Math.round(share * 100)}%`;
   $("bar").style.background = `linear-gradient(90deg, ${G.pal.colors.join(", ")})`;
@@ -542,7 +543,7 @@ function render(instant = false) {
   $("undo").disabled = G.solved || !G.undo.length;
   $("restart").disabled = G.solved || !G.undo.length;
   $("hint").disabled = G.solved;
-  $("status").innerHTML = G.solved ? "Every piece joined. <strong>That's a sikku kolam.</strong>"
+  $("status").innerHTML = G.solved ? "Every piece joined. <strong>Your kolam is complete.</strong>"
     : G.hint != null ? "Hint: keep tapping the <strong>glowing tile</strong> until it lights up."
     : loose === 0 && loops > 1 ? `No loose ends, but the line makes <strong>${loops} separate loops</strong>. Turn a tile with two curves to join them.`
     : G.taps === 0 ? "Pieces light up when all their ends connect. Tip: start with the corners."
@@ -555,9 +556,9 @@ function tap(i) {
   if (!G || G.solved) return;
   if (!G.startedAt) G.startedAt = Date.now();
   G.rots[i]++; G.taps++; G.undo.push(i);
-  if (G.hint !== i || tapsToFit(G.P.tiles[i], G.rots[i] % 4) === 0) G.hint = null;
+  if (G.hint !== i || tapsToConnect(G.P.tiles[i], G.rots[i] % 4) === 0) G.hint = null;
   let justSolved = false;
-  if (looseEnds(G.P, G.rots).length === 0 && countLoops(G.P, G.rots) === 1) {
+  if (isSolved(G.P, G.rots)) {
     G.elapsed = currentElapsed(); G.startedAt = null; G.solved = true; G.hint = null; justSolved = true;
   }
   persist(); render();
@@ -567,7 +568,7 @@ $("undo").addEventListener("click", () => { const i = G.undo.pop(); if (i === un
 $("restart").addEventListener("click", () => { G.rots = G.start.slice(); G.undo = []; G.hint = null; persist(); render(true); });
 function pickHint(P, rots) {
   const loose = new Set(looseEnds(P, rots).map(l => l.r * P.C + l.c));
-  const wrong = P.tiles.map((t, i) => tapsToFit(t, ((rots[i] % 4) + 4) % 4) > 0 ? i : -1).filter(i => i >= 0);
+  const wrong = P.tiles.map((t, i) => tapsToConnect(t, ((rots[i] % 4) + 4) % 4) > 0 ? i : -1).filter(i => i >= 0);
   return wrong.find(i => loose.has(i)) ?? wrong[0] ?? null;
 }
 $("hint").addEventListener("click", () => {
@@ -586,7 +587,7 @@ function shareText() {
   const [head, main, sub] = resultLines();
   let txt = `Daily Kolam ${head}\n${main} (${sub})`;
   if (G.mode === "daily") txt += `\nStreak ${streak()} 🪔`;
-  if (G.beatPct != null) txt += `\nFewer taps than ${G.beatPct}% of players`;
+  if (G.beatPct) txt += `\nFewer taps than ${G.beatPct}% of players`;
   return txt + `\n${location.origin}`;
 }
 async function afterSolve() {
@@ -652,7 +653,10 @@ function renderCompare(s) {
     $("c-text").textContent = "You're the first to finish today. Check back later to see how you compare.";
   } else {
     G.beatPct = Math.round(100 * s.beaten / s.others);
-    $("c-text").textContent = `You used fewer taps than ${G.beatPct}% of the ${s.others} other player${s.others === 1 ? "" : "s"} who finished today.`;
+    const who = `${s.others} other player${s.others === 1 ? "" : "s"}`;
+    $("c-text").textContent = s.beaten === s.others ? `You used fewer taps than all ${who} who finished today.`
+      : s.beaten === 0 ? `The ${who} who finished today used fewer taps. Try for par tomorrow.`
+      : `You used fewer taps than ${G.beatPct}% of the ${who} who finished today.`;
   }
   const labels = ["At or under par", "1 to 5 over", "6 to 15 over", "16+ over"];
   const d = mine.taps - s.par, myB = d <= 0 ? 0 : d <= 5 ? 1 : d <= 15 ? 2 : 3;
@@ -716,14 +720,14 @@ function tutPuzzle(i) {
   const P = genSolution(seeded("tut-play"), 3, 4), start = P.tiles.map(() => 0);
   const turnable = P.tiles.map((t, k) => t.length === 1 ? k : -1).filter(k => k >= 0);
   for (const k of [turnable[0], turnable[Math.floor(turnable.length / 2)], turnable[turnable.length - 1]]) {
-    let r = 1; while (tapsToFit(P.tiles[k], r) === 0 && r < 3) r++;
+    let r = 1; while (tapsToConnect(P.tiles[k], r) === 0 && r < 3) r++;
     start[k] = r;
   }
   return { P, start, free: true };
 }
 const TUT = [
-  { title: "The aim: one unbroken line",
-    text: "This is a solved puzzle. There's no shape to memorise: you win when every piece connects into <strong>one closed line</strong> with no loose ends. Each puzzle starts with its tiles turned the wrong way." },
+  { title: "The aim: no loose ends",
+    text: "This is a solved puzzle. There's no shape to memorise: you win when <strong>every piece connects</strong> and there are no loose ends left. Each puzzle starts with its tiles turned the wrong way." },
   { title: "Tap a tile to turn it",
     text: "The <strong>bright dots</strong> are loose ends, where the line doesn't connect. Tap the glowing tile and watch it turn. Keep tapping until it lights up in colour." },
   { title: "Your turn",
@@ -755,8 +759,8 @@ function tutTap(i) {
   if (T.done) return;
   const P = T.puz.P;
   T.rots[i]++; T.taps++;
-  if (T.hint !== i || tapsToFit(P.tiles[i], T.rots[i] % 4) === 0) T.hint = null;
-  const loose = looseEnds(P, T.rots).length, solved = loose === 0 && countLoops(P, T.rots) === 1;
+  if (T.hint !== i || tapsToConnect(P.tiles[i], T.rots[i] % 4) === 0) T.hint = null;
+  const loose = looseEnds(P, T.rots).length, solved = loose === 0;
   let msg;
   if (solved) {
     T.done = true;
